@@ -50,7 +50,7 @@ class SampleTests(BenchCase):
         newer=self.freeze("SAMPLE-LATER","2026-12-13T00:00:00Z")
         self.assertNotEqual(newer["frame"]["digest"],readback["frame"]["digest"])
         difference=self.call("sample-compare",{"old":"SAMPLE-REAL","new":"SAMPLE-LATER"})
-        self.assertEqual(difference["newly_observed"],[{"excerpt":"PART-JIG","label":1,"sighting":"SEEN-ONE"}])
+        self.assertEqual(difference["newly_observed"],[{"excerpt":"PART-JIG","grp":"PART-JIG","label":1,"sighting":"SEEN-ONE"}])
 
     def test_export_pages_are_stable_with_numeric_labels(self):
         version=self.freeze()

@@ -1,5 +1,5 @@
 """Authorize workshop and field-record commands by job role."""
-from domain import events, manuals, program, samples, variants
+from domain import editorial, events, manuals, program, samples, variants
 
 ALL=("admin","operator","viewer")
 DESK=("admin","operator")
@@ -11,6 +11,10 @@ OPERATIONS={
     "source-catalogue":(manuals.catalogue,DESK),
     "source-ledger":(manuals.list_sources,DESK),
     "source-coverage":(manuals.phase_coverage,DESK),
+    "editorial-merge":(editorial.merge,ADMIN),
+    "editorial-split":(editorial.split,ADMIN),
+    "editorial-activate":(editorial.activate,ADMIN),
+    "editorial-inspect":(editorial.inspect_revision,ALL),
     "presenter-enroll":(program.credential,ADMIN),
     "presenter-status":(program.suspend,ADMIN),
     "station-book":(program.book,DESK),
@@ -35,4 +39,4 @@ OPERATIONS={
 
 NO_REPLAY={"pack-inspect","station-status","source-ledger","pack-timeline","exposure-status",
            "station-receipts","sample-summary","sample-page","sample-compare",
-           "source-coverage","presenter-free","station-audit","sample-holdout"}
+           "source-coverage","presenter-free","station-audit","sample-holdout","editorial-inspect"}

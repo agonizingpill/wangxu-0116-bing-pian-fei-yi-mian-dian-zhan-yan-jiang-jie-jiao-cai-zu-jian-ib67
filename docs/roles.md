@@ -4,7 +4,7 @@ The local fixture exposes three accounts. Use `admin-demo`, `operator-demo` or `
 
 | Role | General responsibility |
 |---|---|
-| admin | Review changes that may affect release or operating policy |
+| admin | Review changes that may affect release or operating policy, including editorial equivalence merges, splits and their activation |
 | operator | Record, review and exercise domain operations |
 | viewer | Read the queries permitted for the account |
 

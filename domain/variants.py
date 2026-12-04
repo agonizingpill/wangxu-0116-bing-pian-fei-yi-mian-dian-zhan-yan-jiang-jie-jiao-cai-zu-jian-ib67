@@ -1,7 +1,7 @@
 """Resolve balanced teaching evidence packs under budget and source permissions."""
 from itertools import product
 
-from domain import manuals, parse, program, samples
+from domain import editorial, manuals, parse, program, samples
 from runtime.errors import BusinessError
 
 
@@ -11,24 +11,37 @@ def pack(conn,key):
 
 def ranked_fragments(conn,station):
     score_default,scores=samples.scores(conn,station["craft"],station["start_at"])
-    return conn.execute(
+    revision=editorial.active_revision(conn,station["craft"],station["start_at"])
+    rows=conn.execute(
         "SELECT e.*,b.epoch,COALESCE(b.licence_until,'') licence_until FROM excerpts e "
         "JOIN booklets b ON b.code=e.booklet WHERE b.craft=? AND b.state='open' "
         "AND b.licence_until>=? AND e.min_level<=? ORDER BY e.code",
         (station["craft"],station["start_at"][:10],station["audience_level"]),
-    ).fetchall(),score_default,scores
+    ).fetchall()
+    enriched=[]
+    for row in rows:
+        data=dict(row)
+        data["revision"]=revision
+        data["grp"]=editorial.group_of(conn,station["craft"],revision,row["code"])
+        enriched.append(data)
+    return enriched,score_default,scores
 
 
 def choose(station, rows, default, probabilities):
-    groups={kind:[] for kind in manuals.PARTS}
+    groups={kind:{} for kind in manuals.PARTS}
     for row in rows:
-        score=probabilities.get(row["code"],default)
-        groups[row["kind"]].append((row,score))
-    # Keep the shortest best-scoring excerpt at each minute length. This preserves the optimum feasible bundle.
+        score=probabilities.get(row["grp"],default)
+        # One ranking entry per equivalence group: keep its shortest excerpt so
+        # the group occupies the least budget, breaking ties by excerpt code.
+        current=groups[row["kind"]].get(row["grp"])
+        if current is None or (row["minutes"],row["code"])<(current[0]["minutes"],current[0]["code"]):
+            groups[row["kind"]][row["grp"]]=(row,score)
+    # Keep the shortest best-scoring group at each minute length. This preserves
+    # the optimum feasible bundle under the station time budget.
     options=[]
     for kind in manuals.PARTS:
         explicit={}
-        for row,score in sorted(groups[kind],key=lambda item:(-item[1],item[0]["code"])):
+        for row,score in sorted(groups[kind].values(),key=lambda item:(-item[1],item[0]["code"])):
             explicit.setdefault(row["minutes"],(row,score))
         options.append(list(explicit.values()))
     fits=(pick for pick in product(*options) if sum(r["minutes"] for r,_ in pick)<=station["mins"])
@@ -40,8 +53,9 @@ def choose(station, rows, default, probabilities):
     used=sum(row["minutes"] for row,_ in best)
     ordered=[(row,score,"primary") for row,score in best]
     for row,_ in best:
-        alternate=[(r,p) for r,p in groups[row["kind"]]
-                   if r["code"]!=row["code"] and used-row["minutes"]+r["minutes"]<=station["mins"]]
+        # Alternates come from the same phase but a different equivalence group.
+        alternate=[(r,p) for r,p in groups[row["kind"]].values()
+                   if r["grp"]!=row["grp"] and used-row["minutes"]+r["minutes"]<=station["mins"]]
         if alternate:
             change,score=min(alternate,key=lambda item:(-item[1],item[0]["minutes"],item[0]["code"]))
             ordered.append((change,score,"alternate"))
@@ -58,8 +72,8 @@ def issue(conn,body,_role):
     conn.execute("UPDATE packs SET state='superseded' WHERE station=? AND state='issued'", (event["station"],))
     conn.execute("INSERT INTO packs VALUES(?,?,?,?,?,?,'issued')",
                  (key,event["station"],event["revision"],badge["revision"],duration,len(fragments)))
-    conn.executemany("INSERT INTO candidates VALUES(?,?,?,?,?,?)",
-                     [(key,index,row["code"],row["epoch"],score,status)
+    conn.executemany("INSERT INTO candidates VALUES(?,?,?,?,?,?,?)",
+                     [(key,index,row["code"],row["epoch"],score,status,row["grp"])
                       for index,(row,score,status) in enumerate(fragments,1)])
     return inspect(conn,{"pack":key},"operator")
 
@@ -96,9 +110,10 @@ def inspect(conn,body,_role):
         except BusinessError as error:
             out.append({"excerpt":item["excerpt"],"position":item["position"],"blocked":str(error)})
         else:
-            out.append({"excerpt":item["excerpt"],"caption":fragment["caption"],"source":fragment["booklet"],
-                        "page":fragment["source_page"],"phase":fragment["kind"],"minutes":fragment["minutes"],
-                        "position":item["position"],"variant":item["status"],"posterior":item["probability"]})
+            out.append({"excerpt":item["excerpt"],"group":item["grp"],"caption":fragment["caption"],
+                        "source":fragment["booklet"],"page":fragment["source_page"],"phase":fragment["kind"],
+                        "minutes":fragment["minutes"],"position":item["position"],"variant":item["status"],
+                        "posterior":item["probability"]})
     return {"pack":record,"fragments":out}
 
 
